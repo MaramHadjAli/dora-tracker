@@ -1,0 +1,180 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  IMAGE: dora-tracker:ci
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+
+  sast:
+    name: SAST (Bandit) and secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install bandit==1.8.0
+      - run: bandit -r app -f txt -o bandit-report.txt || true
+      - run: bandit -r app -ll   # fail the job on medium+ findings
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sast-bandit-report
+          path: bandit-report.txt
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: Build image
+    needs: [test, sast]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          tags: ${{ env.IMAGE }}
+          outputs: type=docker,dest=/tmp/image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: /tmp/image.tar
+          retention-days: 1
+
+  image-scan:
+    name: Image scan (Trivy)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+          path: /tmp
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          input: /tmp/image.tar
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  dast:
+    name: DAST (OWASP ZAP baseline)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+          path: /tmp
+      - run: |
+          docker load -i /tmp/image.tar
+          docker run -d --name api -p 8000:8000 ${{ env.IMAGE }}
+          for i in $(seq 1 20); do curl -sf localhost:8000/health && break || sleep 2; done
+      - uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: http://localhost:8000
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: dast-zap-report
+
+  deploy-kind:
+    name: Deploy to Kubernetes (kind) and smoke test
+    needs: [image-scan, dast]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+          path: /tmp
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: dora
+          config: k8s/kind-config.yaml
+      - name: Load image and deploy
+        run: |
+          docker load -i /tmp/image.tar
+          docker tag ${{ env.IMAGE }} dora-tracker:local
+          kind load docker-image dora-tracker:local --name dora
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml
+          kubectl -n dora rollout status deployment/dora-tracker --timeout=120s
+      - name: Smoke test
+        run: |
+          kubectl -n dora port-forward svc/dora-tracker 8080:80 &
+          sleep 3
+          curl -sf localhost:18080/health
+          curl -sf -X POST localhost:18080/deployments -H 'content-type: application/json' \
+            -d '{"service":"smoke","sha":"'"$GITHUB_SHA"'","status":"success","commit_at":"2020-01-01T00:00:00Z"}'
+          curl -sf localhost:18080/dora | tee /dev/stderr | grep -q '"total":1'
+      - name: Dump cluster state on failure
+        if: failure()
+        run: kubectl -n dora get all && kubectl -n dora logs -l app=dora-tracker --tail=50
+
+  publish:
+    name: Publish image to Docker Hub
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: deploy-kind
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+          path: /tmp
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: |
+          docker load -i /tmp/image.tar
+          for tag in latest ${GITHUB_SHA::7}; do
+            docker tag ${{ env.IMAGE }} ${{ secrets.DOCKERHUB_USERNAME }}/dora-tracker:$tag
+            docker push ${{ secrets.DOCKERHUB_USERNAME }}/dora-tracker:$tag
+          done
+
+  record-deployment:
+    name: Record this deployment in DORA Tracker (dogfooding)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && always() && needs.publish.result != 'skipped'
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: POST the result to a running DORA Tracker (skipped if DORA_URL is not set)
+        env:
+          DORA_URL: ${{ vars.DORA_URL }}
+          API_KEY: ${{ secrets.DORA_API_KEY }}
+          STATUS: ${{ needs.publish.result == 'success' && 'success' || 'failed' }}
+          COMMIT_AT: ${{ github.event.head_commit.timestamp }}
+        run: |
+          if [ -z "$DORA_URL" ]; then echo "DORA_URL not set, skipping"; exit 0; fi
+          bash scripts/record-deployment.sh dora-tracker prod "$GITHUB_SHA" "$STATUS" "$COMMIT_AT"

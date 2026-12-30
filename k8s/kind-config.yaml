@@ -4,4 +4,4 @@ nodes:
   - role: control-plane
     extraPortMappings:
       - containerPort: 30080   # NodePort of the service
-        hostPort: 8080         # http://localhost:8080 on your machine
+        hostPort: 18080         # http://localhost:18080 on your machine

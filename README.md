@@ -5,10 +5,10 @@ A tiny FastAPI service (< 150 lines) that **records deployments and computes the
 Its own CI/CD pipeline reports every deployment to it, so the project measures its own DevOps performance.
 
 ```
-GitHub Actions ──POST /deployments──► FastAPI ──/metrics──► Prometheus ──► Grafana (dashboard as code)
-                                         ├── OpenTelemetry traces ──► Jaeger
-                                         └── structured JSON logs (with trace_id)
-Docker image ► Docker Hub ► Kubernetes (kind): 2+ replicas, probes, HPA
+GitHub Actions ??????POST /deployments????????? FastAPI ??????/metrics????????? Prometheus ????????? Grafana (dashboard as code)
+                                         ????????? OpenTelemetry traces ????????? Jaeger
+                                         ????????? structured JSON logs (with trace_id)
+Docker image ??? Docker Hub ??? Kubernetes (kind): 2+ replicas, probes, HPA
 ```
 
 ## API
@@ -50,8 +50,8 @@ docker compose up --build -d
 |---|---|
 | API | http://localhost:8000/docs |
 | Prometheus | http://localhost:9090 |
-| Grafana (admin / admin) | http://localhost:3000 — dashboard **DORA Tracker** is provisioned from `observability/` |
-| Jaeger (traces) | http://localhost:16686 — service `dora-tracker` |
+| Grafana (admin / admin) | http://localhost:3000 ??? dashboard **DORA Tracker** is provisioned from `observability/` |
+| Jaeger (traces) | http://localhost:16686 ??? service `dora-tracker` |
 
 Observability: metrics (`http_requests_total`, `http_request_duration_seconds`, `deployments_total`,
 `deployment_lead_time_seconds`), JSON logs on stdout (one object per request, includes `trace_id`), and
@@ -65,7 +65,7 @@ docker build -t dora-tracker:local .
 kind load docker-image dora-tracker:local --name dora
 kubectl apply -f k8s/namespace.yaml -f k8s/deployment.yaml -f k8s/service.yaml
 kubectl -n dora rollout status deployment/dora-tracker
-curl localhost:8080/health                                 # NodePort mapped to host port 8080
+curl localhost:18080/health                                 # NodePort mapped to host port 8080
 ```
 
 Autoscaling and resilience demos:
@@ -79,7 +79,7 @@ bash scripts/chaos.sh                                      # kills pods while pr
 Published image: `docker pull <dockerhub-user>/dora-tracker:latest`.
 
 > **Known limitation:** state is a SQLite file in an `emptyDir`, so each replica has its own data.
-> This is fine for a demo; for real use, swap `db()` for PostgreSQL (shared state) — see the report.
+> This is fine for a demo; for real use, swap `db()` for PostgreSQL (shared state) ??? see the report.
 
 ## CI/CD (`.github/workflows/ci.yml`)
 

@@ -1,6 +1,6 @@
 # DORA Tracker - DevOps project report
 
-Dec 31, 2026 · Repository: https://github.com/MaramHadjAli/dora-tracker · Docker image: maramhadjali19/dora-tracker
+Maram HADJ ALI · ENICarthage · Dec 31, 2026 · Repository: https://github.com/MaramHadjAli/dora-tracker · Docker image: maramhadjali19/dora-tracker
 
 DORA Tracker is a 148-line FastAPI service that records deployments and computes the four DORA metrics. The project’s own CI/CD pipeline reports each deployment to it, so the tool measures the delivery process that builds it.
 
@@ -30,7 +30,7 @@ The GitHub Actions pipeline (`.github/workflows/ci.yml`) runs on every pull requ
 ## 4. Observability
 
 - **Metrics:** Prometheus scrapes `/metrics` every 5 s (target UP): request count and duration, `deployments_total`, `deployment_lead_time_seconds`.
-- **Logs and traces:** JSON logs carry a `trace_id`; OpenTelemetry sends spans to Jaeger, which shows `dora-tracker` with 9 operations and 4-span `POST /deployments` traces.
+- **Logs and traces:** JSON logs carry a `trace_id`; OpenTelemetry sends spans to Jaeger, which shows `dora-tracker` with 9 operations and 5-span `POST /deployments` traces.
 - **Dashboard as code:** Grafana is provisioned from `observability/`. Three test deployments gave lead time 1050 s, failure rate 0.333 and time to restore 1800 s, as expected.
 
 ## 5. Docker, Compose and Kubernetes

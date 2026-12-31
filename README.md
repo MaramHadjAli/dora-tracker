@@ -76,7 +76,7 @@ k6 run k6/load.js                                          # watch: kubectl -n d
 bash scripts/chaos.sh                                      # kills pods while probing /health
 ```
 
-Published image: `docker pull <dockerhub-user>/dora-tracker:latest`.
+Published image: `docker pull maramhadjali19/dora-tracker:latest`.
 
 > **Known limitation:** state is a SQLite file in an `emptyDir`, so each replica has its own data.
 > This is fine for a demo; for real use, swap `db()` for PostgreSQL (shared state) ??? see the report.

@@ -126,7 +126,7 @@ jobs:
           kubectl -n dora rollout status deployment/dora-tracker --timeout=120s
       - name: Smoke test
         run: |
-          kubectl -n dora port-forward svc/dora-tracker 8080:80 &
+          kubectl -n dora port-forward svc/dora-tracker 18080:80 &
           sleep 3
           curl -sf localhost:18080/health
           curl -sf -X POST localhost:18080/deployments -H 'content-type: application/json' \

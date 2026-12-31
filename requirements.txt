@@ -1,6 +1,6 @@
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
-prometheus-client==0.21.1
-opentelemetry-sdk==1.29.0
-opentelemetry-instrumentation-fastapi==0.50b0
-opentelemetry-exporter-otlp-proto-http==1.29.0
+fastapi==0.170.8
+uvicorn[standard]==0.58.0
+prometheus-client==0.27.0
+opentelemetry-sdk==1.46.2
+opentelemetry-instrumentation-fastapi==0.67b2
+opentelemetry-exporter-otlp-proto-http==1.46.2

@@ -65,7 +65,7 @@ docker build -t dora-tracker:local .
 kind load docker-image dora-tracker:local --name dora
 kubectl apply -f k8s/namespace.yaml -f k8s/deployment.yaml -f k8s/service.yaml
 kubectl -n dora rollout status deployment/dora-tracker
-curl localhost:18080/health                                 # NodePort mapped to host port 8080
+curl localhost:18080/health                                 # NodePort mapped to host port 18080
 ```
 
 Autoscaling and resilience demos:
